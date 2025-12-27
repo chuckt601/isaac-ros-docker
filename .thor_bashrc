@@ -1,0 +1,109 @@
+#!/bin/bash
+# ============================================
+# Thor Robot Persistent Bash Configuration
+# This file persists across container rebuilds
+# ============================================
+
+# Source ROS2 Humble (MUST BE UNCOMMENTED)
+if [ -f "/opt/ros/humble/setup.bash" ]; then
+    source /opt/ros/humble/setup.bash
+fi
+
+# Source isaac_ros-dev workspace (brings in microros_ws automatically)
+if [ -f "/workspaces/isaac_ros-dev/install/setup.bash" ]; then
+    source /workspaces/isaac_ros-dev/install/setup.bash
+fi
+
+# Source colcon_ws workspace
+if [ -f "/workspaces/colcon_ws/install/setup.bash" ]; then
+    source /workspaces/colcon_ws/install/setup.bash
+fi
+
+# ============================================
+# ROS2 DDS Configuration
+# ============================================
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI=file:///workspaces/config/cyclonedds.xml
+
+
+# ============================================
+# Aliases
+# ============================================
+alias view_thor='tmux attach -t thor_robot'
+alias kill_thor='tmux kill-session -t thor_robot 2>/dev/null; tmux kill-session -t microros 2>/dev/null'
+alias kill_microros='pkill -f micro_ros_agent'
+alias restart_thor='kill_thor; sleep 2; start_thor_services'
+alias build_colcon='cd /workspaces/colcon_ws && colcon build'
+alias build_microros='cd /workspaces/microros_ws && colcon build'
+alias build_isaac='cd /workspaces/isaac_ros-dev && colcon build'
+
+# Tmux shortcuts
+alias attach_microros='tmux attach -t microros'
+alias list_sessions='tmux ls'
+
+# ============================================
+# Auto-start Services Function
+# ============================================
+
+start_thor_services() {
+    echo "✓ Thor ROS environment loaded"
+
+    # Start robot launch file
+    if ! tmux has-session -t thor_robot 2>/dev/null; then
+        echo "  → Starting Thor robot launch file..."
+        tmux new-session -d -s thor_robot \
+        "source /opt/ros/humble/setup.bash && \
+        source /workspaces/isaac_ros-dev/install/setup.bash && \
+        source /workspaces/colcon_ws/install/setup.bash && \
+        cd /workspaces/robot_ws/ros && \
+        ros2 launch thor.launch"
+        echo "  ✓ Thor robot launch started in tmux session 'thor_robot'"
+    else
+        echo "  ✓ Thor robot launch already running"
+    fi
+
+    # Cleanup old logs (older than 7 days)
+    find /workspaces/rosbags/logs -name "*.db3" -mtime +7 -delete 2>/dev/null
+    find /workspaces/rosbags/logs -name "*.yaml" -mtime +7 -delete 2>/dev/null
+
+    # Create logs directory if it doesn't exist
+    mkdir -p /workspaces/rosbags/logs
+
+# Start rosbag recorder in background tmux session
+  #  if ! tmux has-session -t log_recorder 2>/dev/null; then
+  #      tmux new-session -d -s log_recorder "ros2 bag record /rosout /arduino_error_msg --max-bag-duration 86400 -o /workspaces/rosbags/logs/thor_logs_$(date +%Y%m%d)"
+  #      echo "  ✓ ros bag started in tmux session 'log_recorder' @ /workspaces/rosbags"
+  #  else
+  #      echo "  ✓ ros bag already running"
+  #  fi  
+    
+   
+}
+
+# ============================================
+# Auto-Start on Shell/Container Start
+# ============================================
+
+# Auto-run Thor services if Teensy is detected
+if [ -e /dev/ttyACM0 ]; then
+    start_thor_services
+fi
+
+# ============================================
+# Help Information
+# ============================================
+
+echo ""
+echo "Active tmux sessions:"
+tmux ls 2>/dev/null || echo "  (none)"
+echo ""
+echo "Quick commands:"
+echo "  view_thor          - Attach to Thor robot tmux session"
+echo "  kill_thor          - Kill all Thor tmux sessions"
+echo "  restart_thor       - Restart all Thor services"
+echo "  attach_microros    - Attach to micro-ROS agent session"
+echo "  list_sessions      - List all tmux sessions"
+echo "  Ctrl+B then D      - Detach from tmux session"
+echo "  build_colcon       - Build colcon workspace"
+echo "  build_microros     - Build micro-ROS workspace"
+echo ""

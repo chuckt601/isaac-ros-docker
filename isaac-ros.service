@@ -1,0 +1,17 @@
+[Unit]
+Description=Isaac ROS Docker Container for Thor Robot
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=chuck
+WorkingDirectory=/home/chuck
+ExecStart=/home/chuck/start_isaac_ros_daemon.sh
+ExecStartPost=/usr/local/bin/setup_thor_phone.sh
+ExecStop=/usr/bin/docker stop isaac-custom-container
+
+
+[Install]
+WantedBy=multi-user.target
